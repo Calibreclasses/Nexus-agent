@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">NexusAgent</string>
+    <string name="accessibility_desc">NexusAgent uses Accessibility to read screen text, copy content, and perform automated taps or searches across apps on your command.</string>
+</resources>
