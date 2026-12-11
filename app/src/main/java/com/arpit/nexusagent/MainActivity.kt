@@ -100,18 +100,18 @@ class MainActivity : AppCompatActivity() {
         val startAgentBtn = Button(this).apply {
             text = "🚀 START SIDE EDGE AI BUTTON"
             setOnClickListener {
-                if (!Settings.canDrawOverlays(this)) {
-                    Toast.makeText(this, "Pehle Overlay permission ON karein!", Toast.LENGTH_LONG).show()
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "Pehle Overlay permission ON karein!", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 prefs.edit().putBoolean("overlay_enabled", true).apply()
-                val intent = Intent(this, AgentOverlayService::class.java)
+                val intent = Intent(this@MainActivity, AgentOverlayService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(intent)
                 } else {
                     startService(intent)
                 }
-                Toast.makeText(this, "Side button screen ke kinare aa gaya hai!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Side button screen ke kinare aa gaya hai!", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -119,8 +119,8 @@ class MainActivity : AppCompatActivity() {
             text = "⏹ STOP SIDE AI BUTTON"
             setOnClickListener {
                 prefs.edit().putBoolean("overlay_enabled", false).apply()
-                stopService(Intent(this, AgentOverlayService::class.java))
-                Toast.makeText(this, "Side button band kar diya gaya.", Toast.LENGTH_SHORT).show()
+                stopService(Intent(this@MainActivity, AgentOverlayService::class.java))
+                Toast.makeText(this@MainActivity, "Side button band kar diya gaya.", Toast.LENGTH_SHORT).show()
             }
         }
 
