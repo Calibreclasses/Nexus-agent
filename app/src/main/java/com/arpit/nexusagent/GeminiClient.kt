@@ -30,32 +30,29 @@ object GeminiClient {
         screenJson: String,
         history: List<String>
     ): AgentStepAction = withContext(Dispatchers.IO) {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
+        val url = if (apiKey.startsWith("AQ.")) {
+            "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=$apiKey"
+        } else {
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$apiKey"
+        }
 
-        val systemInstruction = """
+        val instructionsAndPrompt = """
             You are NexusAgent, an autonomous Android device controller supporting Hindi, Hinglish, and English.
-            Your job is to complete the user's goal step-by-step across apps.
-            You will receive:
-            1. User Goal (e.g. "स्क्रीन पर जो लिखा है कॉपी करके Chrome में सर्च करो")
-            2. Current Foreground App Package
-            3. History of previous actions taken
-            4. Current Screen UI Elements JSON (each item has id, text, desc, clickable, editable, bounds)
+            Complete the user's goal step-by-step across apps.
 
-            Respond ONLY with a single valid JSON object (no markdown, no backticks) in this exact schema:
+            Respond ONLY with a single valid JSON object (no markdown, no backticks):
             {
               "thought": "Short status message in simple Hindi (Devanagari) explaining what you are doing right now",
               "action": "ONE OF: COPY_TO_CLIPBOARD | OPEN_APP | CLICK_NODE | TYPE_TEXT | SCROLL_DOWN | SCROLL_UP | BACK | HOME | FINISH",
-              "target": "Node id (as string like '12') for CLICK_NODE/TYPE_TEXT, OR app name (like 'Chrome', 'WhatsApp', 'YouTube') for OPEN_APP, OR empty string",
+              "target": "Node id (like '12') for CLICK_NODE/TYPE_TEXT, OR app name (like 'Chrome', 'WhatsApp', 'YouTube') for OPEN_APP, OR empty string",
               "value": "Exact text to copy for COPY_TO_CLIPBOARD, OR exact text to type and search for TYPE_TEXT, OR final answer message for FINISH"
             }
 
             Rules:
-            - To search something from screen in browser: First extract the relevant text and use COPY_TO_CLIPBOARD (or directly remember it), then use OPEN_APP with target="Chrome", then in next step find the editable search/URL box id on Chrome and use TYPE_TEXT with value="<extracted text>" (TYPE_TEXT automatically submits search).
-            - Never repeat the exact same failed step twice.
-            - Once the goal is done (or if user just asked a question about screen text), return action="FINISH" with the answer in "value" and "thought".
-        """.trimIndent()
+            - If user says "व्हाट्सएप खोलो" or "Open WhatsApp", use OPEN_APP with target="WhatsApp", then in the next step return FINISH.
+            - To search something from screen in browser: extract the text, use OPEN_APP with target="Chrome", then find the editable search/URL box id and use TYPE_TEXT with value="<extracted text>".
+            - Once the goal is done, return action="FINISH" with a short Hindi confirmation in "value" and "thought".
 
-        val promptText = """
             User Goal: $userGoal
             Current App Package: $currentPackage
             Previous Steps: ${history.joinToString(" -> ")}
@@ -64,11 +61,9 @@ object GeminiClient {
         """.trimIndent()
 
         val requestJson = JSONObject().apply {
-            put("systemInstruction", JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
-            })
             put("contents", JSONArray().put(JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", promptText)))
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", instructionsAndPrompt)))
             }))
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.2)
@@ -82,11 +77,16 @@ object GeminiClient {
         client.newCall(request).execute().use { response ->
             val responseBody = response.body?.string() ?: "{}"
             if (!response.isSuccessful) {
+                val errMsg = try {
+                    JSONObject(responseBody).getJSONObject("error").optString("message", responseBody)
+                } catch (_: Exception) {
+                    "HTTP ${response.code}"
+                }
                 return@withContext AgentStepAction(
-                    thought = "API त्रुटि: ${response.code}",
+                    thought = "API Error ${response.code}",
                     action = "FINISH",
                     target = "",
-                    value = "API Error ${response.code}: Check your Gemini API Key."
+                    value = "Error ${response.code}:$errMsg"
                 )
             }
 
